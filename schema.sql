@@ -23,6 +23,8 @@ alter table brands add column if not exists about_text text;
 alter table brands add column if not exists footer_text text;
 alter table brands add column if not exists perks text[];             -- highlights under the banner
 alter table brands add column if not exists restock_note text;        -- e.g. "Usually ready in 5–7 days"
+alter table brands add column if not exists delivery_charge numeric;     -- optional flat delivery charge (blank or 0 = free)
+alter table brands add column if not exists free_delivery_min numeric;   -- optional order subtotal that makes delivery free (blank = always charge)
 alter table brands add column if not exists instagram_url text;
 alter table brands add column if not exists tiktok_url text;
 alter table brands add column if not exists facebook_url text;
@@ -30,6 +32,14 @@ alter table brands add column if not exists theme jsonb;               -- brand 
 alter table brands add column if not exists logo_url text;
 alter table brands add column if not exists banner_url text;
 alter table brands add column if not exists banner_mobile_url text;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'brands_delivery_nonneg') then
+    alter table brands add constraint brands_delivery_nonneg
+      check ((delivery_charge is null or delivery_charge >= 0) and (free_delivery_min is null or free_delivery_min >= 0));
+  end if;
+end $$;
 
 create table if not exists categories(
   id uuid primary key default gen_random_uuid(),
@@ -101,7 +111,11 @@ begin
 end $$;
 
 -- products created before multi-photo support: turn their single photo into a one-item gallery
-update products set images = jsonb_build_array(image_url) where image_url is not null and images = '[]'::jsonb;
+-- (skip products that already have color variants, where image_url only mirrors the first color's main photo)
+update products set images = jsonb_build_array(image_url)
+where image_url is not null
+  and images = '[]'::jsonb
+  and not exists (select 1 from product_variants v where v.product_id = products.id);
 
 -- ---------- 2. Security (everyone can read, only signed-in admin can write) ----------
 alter table brands enable row level security;
@@ -186,16 +200,20 @@ alter table categories alter column brand_id set not null;
 
 -- ---------- Starter data: Hijab Heaven (second brand) ----------
 insert into brands(slug, name, slogan, whatsapp, phone, about_title, about_text, footer_text,
-                   instagram_url, tiktok_url, perks, theme)
+                   instagram_url, tiktok_url, delivery_charge, free_delivery_min, perks, theme)
 values ('hijab-heaven', 'Hijab Heaven', 'Rooted in modesty, reaching for Jannah.', '923176355060', '0317 6355060',
         'Heaven-bound in hijab',
         'We deal in Hijabs, Naqabs & Accessories — quality pieces at affordable, negotiable prices.',
         'MODESTY · BEAUTY · ELEGANCE',
         'https://www.instagram.com/hijab_heaven6', 'https://www.tiktok.com/@hijabheaven6',
+        300, 5000,
         array['Quality Pieces','Affordable Prices','Negotiable Prices','Order on WhatsApp'],
         '{"light":{"bg":"#fbf7ee","card":"#ffffff","text":"#3a2a2f","accent":"#9c3d56","on":"#ffffff"},
           "dark":{"bg":"#241a1f","card":"#33242b","text":"#f6ebe6","accent":"#f0b7c3","on":"#2a1a22"}}'::jsonb)
 on conflict (slug) do nothing;
+
+update brands set delivery_charge = 300 where slug = 'hijab-heaven' and delivery_charge is null;
+update brands set free_delivery_min = 5000 where slug = 'hijab-heaven' and free_delivery_min is null;
 
 insert into categories(brand_id, name, sort)
 select b.id, v.name, v.sort
