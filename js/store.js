@@ -17,7 +17,7 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
-  const money = (n) => `${CFG.CURRENCY} ${Number(n).toLocaleString()}`;
+  const money = (n) => `${CFG.CURRENCY}\u00a0${Number(n).toLocaleString()}`;
   // Escape, then give numbers inside Urdu text their own spacing/font so they do not stick to the script.
   const urdu = (v) => esc(v).replace(/\d+/g, (n) => `<span class="num">${n}</span>`);
   const digits = (v) => String(v ?? "").replace(/\D/g, "");
@@ -69,6 +69,7 @@
     const cats = rows.map(([name, name_ur, tagline, color], i) => ({ id: `c${i}`, name, name_ur, tagline, color }));
     const prods = cats.flatMap((c) => [1, 2, 3].map((n) => ({
       id: `${c.id}p${n}`, category_id: c.id, name: `${c.name} – Design 0${n}`,
+      code: n === 1 ? "DEMO-101" : null, brand_name: n === 1 ? "Sample Brand" : null,
       price: 4500 - n * 250, discounted_price: n === 3 ? 3800 : null, created_at: new Date(2026, 0, n).toISOString(),
       product_variants: n === 1 ? [
         { id: "v1", hex: "#800020", name: "Maroon", images: ["assets/banner.jpg", "assets/logo.jpg"], stock: 10, sort: 1 },
@@ -138,7 +139,7 @@
   }
   function askUrl(p) {
     const brand = text(state.brand.name), v = activeVariant(p);
-    const msg = `Hello${brand ? " " + brand : ""}, I'd like to ask about "${p.name}"${v ? ` (${v.name})` : ""}. Is it available, or can you suggest a similar design?`;
+    const msg = `Hello${brand ? " " + brand : ""}, I'd like to ask about "${p.name}"${text(p.code) ? ` [Code: ${p.code}]` : ""}${v ? ` (${v.name})` : ""}. Is it available, or can you suggest a similar design?`;
     return state.whatsapp ? `https://wa.me/${state.whatsapp}?text=${encodeURIComponent(msg)}` : "#";
   }
 
@@ -215,6 +216,9 @@
     img.src = url;
   }
 
+  const brandTag = (p) => (text(p.brand_name) ? `<div class="p-brand">${esc(p.brand_name)}</div>` : "");
+  const codeTag = (p) => (text(p.code) ? `<div class="p-code">Code: ${esc(p.code)}</div>` : "");
+
   const SOCIAL = {
     instagram_url: ["Instagram", '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>'],
     tiktok_url: ["TikTok", '<path d="M16 3v10.5a4.5 4.5 0 1 1-4.5-4.5"/><path d="M16 3c.4 2.6 2.2 4.2 5 4.4"/>'],
@@ -256,7 +260,8 @@
     if (bannerUrl) {
       const picture = $("#banner"), img = $("#banner-img");
       const mobile = text(b.banner_mobile_url) || (text(b.banner_url) ? "" : CFG.ASSETS.bannerMobile);
-      if (mobile) $("#banner-mobile").srcset = mobile; else $("#banner-mobile").remove();
+      const mobileEl = $("#banner-mobile");
+      if (mobile && mobileEl) mobileEl.srcset = mobile; else if (mobileEl) mobileEl.remove();
       img.alt = [name, b.slogan].filter(Boolean).join(" – ");
       title.classList.remove("show");
       title.classList.add("sr");
@@ -310,7 +315,8 @@
     const wa = digits(b.whatsapp) || state.whatsapp;
     state.whatsapp = wa;
     $("#visit-address").textContent = address; $("#visit-address").hidden = !address;
-    $("#visit-phone").textContent = phone; $("#visit-phone").href = `tel:+${digits(phone)}`; $("#visit-phone-wrap").hidden = !phone;
+    const telDigits = digits(phone);
+    $("#visit-phone").textContent = phone; $("#visit-phone").href = telDigits ? `tel:${telDigits.startsWith("0") ? telDigits : "+" + telDigits}` : "#"; $("#visit-phone-wrap").hidden = !phone;
     const link = $("#wa-link");
     link.hidden = !wa;
     if (wa) link.href = `https://wa.me/${wa}?text=${encodeURIComponent(`Hello${name ? " " + name : ""}, I'd like to know more about your collection.`)}`;
@@ -401,7 +407,7 @@
 
   function matchesQuery(p, tokens) {
     const category = state.cats.find((c) => c.id === p.category_id);
-    const haystack = norm([p.name, p.name_ur, p.description, category?.name, ...variantsOf(p).map((v) => v.name)].join(" "));
+    const haystack = norm([p.name, p.name_ur, p.description, p.code, p.brand_name, category?.name, ...variantsOf(p).map((v) => v.name)].join(" "));
     return tokens.every((t) => haystack.includes(t));
   }
   function visibleProducts() {
@@ -427,7 +433,7 @@
     renderPager(current, pages);
     $("#pv-scroll").scrollTop = 0;                  // a new page / filter always starts at the top of the product area
     $("#grid").innerHTML = all.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map((p) => (preselectSingleColor(p), `<div class="card"><div class="sw">${productMedia(p)}</div>
-      <div class="b"><h3>${esc(p.name)}</h3>${p.name_ur ? `<div class="ur">${urdu(p.name_ur)}</div>` : ""}${p.description ? `<p>${esc(p.description)}</p>` : ""}
+      <div class="b">${brandTag(p)}<h3>${esc(p.name)}</h3>${p.name_ur ? `<div class="ur">${urdu(p.name_ur)}</div>` : ""}${codeTag(p)}${p.description ? `<p>${esc(p.description)}</p>` : ""}
       <div class="price">${priceHtml(p)}</div>${colorPicker(p)}<div class="extra">${extraHtml(p)}</div></div></div>`)).join("")
       || `<div class="empty" style="grid-column:1/-1">${state.query ? "No designs match your search." : "No designs in this category yet."}</div>`;
   }
@@ -462,7 +468,7 @@
       let v = null;
       if (p && line.c) v = variantsOf(p).find((x) => (line.c.id && x.id === line.c.id) || x.hex === line.c.hex) || null;
       if (!p || (line.c && !v) || unavailableFor(p, v)) { delete state.cart[key]; continue; }   // removed, color withdrawn, or no longer obtainable
-      Object.assign(line, { pid, n: p.name, p: unitPrice(p), c: v ? { id: v.id, name: v.name, hex: v.hex } : null, i: photosFor(p, v)[0] || line.i || "" });
+      Object.assign(line, { pid, n: p.name, k: text(p.code), p: unitPrice(p), c: v ? { id: v.id, name: v.name, hex: v.hex } : null, i: photosFor(p, v)[0] || line.i || "" });
     }
   }
 
@@ -484,7 +490,7 @@
     $("#cart-count").textContent = ids.reduce((sum, id) => sum + state.cart[id].q, 0);
     $("#items").innerHTML = ids.length ? ids.map((id) => {
       const c = state.cart[id];
-      return `<div class="it">${c.i ? `<img class="thumb" src="${esc(c.i)}" alt="" loading="lazy">` : ""}<div class="n">${esc(c.n)}<small>${c.c ? `<span class="dot" style="background:${c.c.hex}"></span>${esc(c.c.name)}${c.p ? " · " : ""}` : ""}${c.p ? money(c.p) + " each" : ""}</small></div>
+      return `<div class="it">${c.i ? `<img class="thumb" src="${esc(c.i)}" alt="" loading="lazy">` : ""}<div class="n">${esc(c.n)}<small>${c.k ? `Code: ${esc(c.k)}${c.c || c.p ? " · " : ""}` : ""}${c.c ? `<span class="dot" style="background:${c.c.hex}"></span>${esc(c.c.name)}${c.p ? " · " : ""}` : ""}${c.p ? money(c.p) + " each" : ""}</small></div>
         <div class="q"><button type="button" aria-label="Decrease" data-dec="${esc(id)}">−</button><b>${c.q}</b><button type="button" aria-label="Increase" data-inc="${esc(id)}">+</button></div></div>`;
     }).join("") : '<div class="empty">Your cart is empty.</div>';
     const allPriced = ids.length > 0 && ids.every((id) => state.cart[id].p);
@@ -534,7 +540,7 @@
     if (unavailableFor(p, v)) return;
     const key = v ? `${id}|${v.id || v.hex}` : id;
     const line = state.cart[key] || (state.cart[key] = {
-      pid: id, n: p.name, p: unitPrice(p), q: 0,
+      pid: id, n: p.name, k: text(p.code), p: unitPrice(p), q: 0,
       c: v ? { id: v.id, name: v.name, hex: v.hex } : null, i: photosFor(p, v)[0] || "",
     });
     line.q += 1;
@@ -547,9 +553,14 @@
     if (line.q <= 0) delete state.cart[id];
     renderCart();
   }
+  function syncBodyScroll() {
+    const locked = $("#cart").classList.contains("on") || !$("#lightbox").hidden;
+    document.body.style.overflow = locked ? "hidden" : "";
+  }
   function toggleCart(open) {
     $("#cart").classList.toggle("on", open);
     $("#overlay").classList.toggle("on", open);
+    syncBodyScroll();
   }
 
   function sendOrder() {
@@ -564,7 +575,7 @@
       const c = state.cart[id];
       if (c.p) subtotal += c.p * c.q; else allPriced = false;
       const photo = /^https?:\/\//i.test(text(c.i)) ? `\n   Photo: ${text(c.i)}` : "";
-      return `${i + 1}. ${c.n}${c.c ? ` (${c.c.name})` : ""} x ${c.q}${c.p ? ` – ${money(c.p * c.q)}` : ""}${photo}`;
+      return `${i + 1}. ${c.n}${c.c ? ` (${c.c.name})` : ""}${c.k ? ` [Code: ${c.k}]` : ""} x ${c.q}${c.p ? ` – ${money(c.p * c.q)}` : ""}${photo}`;
     });
     const d = deliveryCalc(subtotal);
     const summary = allPriced && lines.length
@@ -599,7 +610,7 @@
     Object.assign(viewer, { urls: galleryFor(p), i: index, name: p.name });
     renderViewer();
     $("#lightbox").hidden = false;
-    document.body.style.overflow = "hidden";
+    syncBodyScroll();
     $("#lb-close").focus();
   }
   function stepViewer(delta) {
@@ -612,7 +623,7 @@
     if ($("#lightbox").hidden) return;
     $("#lightbox").hidden = true;
     $("#lb-img").removeAttribute("src");
-    document.body.style.overflow = "";
+    syncBodyScroll();
   }
 
   function bindEvents() {
@@ -632,9 +643,8 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { closeLightbox(); toggleCart(false); }
       const zoomImg = e.target instanceof Element && e.target.closest("img[data-zoom]");
-      if (zoomImg && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(zoomImg.dataset.pid); }
+      if (zoomImg && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(zoomImg.dataset.pid, Number(zoomImg.dataset.i) || 0); }
       if (!$("#lightbox").hidden) { if (e.key === "ArrowRight") stepViewer(1); if (e.key === "ArrowLeft") stepViewer(-1); }
-      if (zoomImg && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(zoomImg.currentSrc || zoomImg.src, zoomImg.alt); }
       const cat = e.target instanceof Element && e.target.closest("[data-cat]");
       if (cat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openCategory(cat.dataset.cat); }
     });

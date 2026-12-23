@@ -59,6 +59,8 @@ create table if not exists products(
 );
 alter table products add column if not exists name_ur text;
 alter table products add column if not exists description text;
+alter table products add column if not exists code text;               -- optional product code / SKU (shown on the tile, in the cart and in the order message)
+alter table products add column if not exists brand_name text;         -- optional: the maker of this product (not the store brand)
 alter table products add column if not exists price numeric;
 alter table products add column if not exists discounted_price numeric;
 alter table products add column if not exists image_url text;
@@ -166,22 +168,33 @@ on conflict do nothing;
 update products set colors = '[]'::jsonb
 where colors <> '[]'::jsonb and exists (select 1 from product_variants v where v.product_id = products.id);
 
--- ---------- Starter data: Malabis ----------
--- The brand row is only created when it does not exist yet, so re-running never overwrites or refills what you edited.
-insert into brands(slug, name, name_ur, slogan, whatsapp, phone, address, about_title, about_text, footer_text, restock_note, perks)
-values ('malabis', 'Malabis', 'ملابس', 'Fabrics that speak your style', '923356317319', '0335 6317319',
+-- ---------- Starter data: ZUNYL by Basher (this brand used to be called "Malabis") ----------
+-- 1) A brand that still has the old slug "malabis" is renamed IN PLACE: all its categories, products, colors and photos
+--    stay. Only the name/slug/text change, and the old Malabis logo and banner links are cleared (upload the new ones
+--    in the admin app). This runs only once, and only if no "zunyl" brand exists yet.
+update brands set
+  slug = 'zunyl', name = 'ZUNYL by Basher', name_ur = null,
+  about_text = replace(about_text, 'Malabis', 'ZUNYL by Basher'),
+  logo_url = null, banner_url = null, banner_mobile_url = null
+where slug = 'malabis' and not exists (select 1 from brands where slug = 'zunyl');
+
+-- 2) On a brand-new database the brand row is created. It is never overwritten or refilled on re-runs.
+insert into brands(slug, name, slogan, whatsapp, phone, address, about_title, about_text, footer_text, restock_note, delivery_charge, free_delivery_min, perks)
+values ('zunyl', 'ZUNYL by Basher', 'Fabrics that speak your style', '923356317319', '0335 6317319',
         E'House # 46, Street # 3, Block I\nNear Red Wood Girls Campus\nNew City Phase 2, Wah Cantt',
         'More Than Fabric',
-        'Malabis brings you premium unstitched suits with fresh, unique prints for every occasion. Same fabric, different stories – yours.',
-        'QUALITY | COMFORT | ELEGANCE', 'Usually ready in 5–7 days',
+        'ZUNYL by Basher brings you premium unstitched suits with fresh, unique prints for every occasion. Same fabric, different stories – yours.',
+        'QUALITY | COMFORT | ELEGANCE', 'Usually ready in 5–7 days', 300, 5000,
         array['Premium Quality','Latest Designs','Affordable Prices','Because You Deserve The Best'])
 on conflict (slug) do nothing;
 
--- only the newest field gets a default on an existing brand (other empty fields can be filled in the admin app)
-update brands set restock_note = 'Usually ready in 5–7 days' where slug = 'malabis' and restock_note is null;
+-- only the newest fields get defaults on an existing brand (other empty fields can be filled in the admin app)
+update brands set restock_note = 'Usually ready in 5–7 days' where slug = 'zunyl' and restock_note is null;
+update brands set delivery_charge = 300 where slug = 'zunyl' and delivery_charge is null;
+update brands set free_delivery_min = 5000 where slug = 'zunyl' and free_delivery_min is null;
 
--- categories that exist from an older version without a brand belong to Malabis
-update categories set brand_id = (select id from brands where slug = 'malabis') where brand_id is null;
+-- categories that exist from an older version without a brand belong to ZUNYL
+update categories set brand_id = (select id from brands where slug = 'zunyl') where brand_id is null;
 
 insert into categories(brand_id, name, name_ur, tagline, sort)
 select b.id, v.name, v.name_ur, v.tagline, v.sort
@@ -193,10 +206,8 @@ from brands b,
        ('2 PC Linen Suits',            '2 پیس لینن سوٹس',        'Soft | Sophisticated | Timeless',       4),
        ('All Over Printed Collection', 'آل اوور پرنٹڈ کلیکشن',   'Vibrant Prints | Unique Designs',       5)
      ) as v(name, name_ur, tagline, sort)
-where b.slug = 'malabis'
+where b.slug = 'zunyl'
   and not exists (select 1 from categories c where c.brand_id = b.id);
-
-alter table categories alter column brand_id set not null;
 
 -- ---------- Starter data: Hijab Heaven (second brand) ----------
 insert into brands(slug, name, slogan, whatsapp, phone, about_title, about_text, footer_text,
@@ -221,3 +232,32 @@ from brands b,
      (values ('Hijabs', 1), ('Naqabs', 2), ('Gift Boxes', 3), ('Accessories', 4)) as v(name, sort)
 where b.slug = 'hijab-heaven'
   and not exists (select 1 from categories c where c.brand_id = b.id);
+
+-- ---------- Starter data: Turaabi Fabrics (third brand) ----------
+insert into brands(slug, name, slogan, whatsapp, phone, address, about_title, about_text, footer_text, restock_note, delivery_charge, free_delivery_min, perks)
+values ('turaabi', 'Turaabi Fabrics', 'Premium Fabrics for Elegant You', '923206648419', '0320 6648419',
+        E'House # 440, Ali Street, Block C, Millat Town, Faisalabad',
+        'More Than Fabric',
+        'Turaabi Fabrics brings you premium unstitched suits with fresh, unique prints for every occasion. Same fabric, different stories – yours.',
+        'STYLE | COMFORT | TRUST', 'Usually ready in 5–7 days', 300, 5000,
+        array['Premium Quality','Latest Designs','Affordable Prices','Because You Deserve The Best'])
+on conflict (slug) do nothing;
+
+update brands set restock_note = 'Usually ready in 5–7 days' where slug = 'turaabi' and restock_note is null;
+update brands set delivery_charge = 300 where slug = 'turaabi' and delivery_charge is null;
+update brands set free_delivery_min = 5000 where slug = 'turaabi' and free_delivery_min is null;
+
+insert into categories(brand_id, name, name_ur, tagline, sort)
+select b.id, v.name, v.name_ur, v.tagline, v.sort
+from brands b,
+     (values
+       ('3 PC Khaddar Suits',          '3 پیس کھدر سوٹس',        'Light | Breathable | Stylish',          1),
+       ('3 PC Linen Suits',            '3 پیس لینن سوٹس',        'Comfortable | Elegant | Classy',        2),
+       ('2 PC Khaddar Suits',          '2 پیس کھدر سوٹس',        'Trendy | Lightweight | Everyday Wear',  3),
+       ('2 PC Linen Suits',            '2 پیس لینن سوٹس',        'Soft | Sophisticated | Timeless',       4),
+       ('All Over Printed Collection', 'آل اوور پرنٹڈ کلیکشن',   'Vibrant Prints | Unique Designs',       5)
+     ) as v(name, name_ur, tagline, sort)
+where b.slug = 'turaabi'
+  and not exists (select 1 from categories c where c.brand_id = b.id);
+
+alter table categories alter column brand_id set not null;

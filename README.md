@@ -33,7 +33,7 @@ Resize photos to ~100–200 KB first.
 
 ## 5. Another brand
 1. Admin → Brand → "+ New brand" (name, slug e.g. `brand2`, logo, banner, texts) → Save → add categories/products.
-2. Copy the same folder, change only `BRAND_SLUG` in config.js (and remove/replace the Malabis ASSETS lines), deploy as a new site.
+2. Copy the same folder, change only `BRAND_SLUG` in config.js (and replace the logo/banner files in assets/ with that brand's own), deploy as a new site.
 3. One database and one admin app manage every brand; each brand has its own address, cart and WhatsApp number.
 
 ## Free-plan notes
