@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hijabheaven.netlify.app/sitemap.xml
